@@ -25,9 +25,12 @@ def _install_voluptuous_stub() -> None:
         pass
 
     class Marker:
-        def __init__(self, schema: Any, default: Any = None) -> None:
+        def __init__(
+            self, schema: Any, default: Any = None, description: Any = None
+        ) -> None:
             self.schema = schema
             self.default = default
+            self.description = description
 
         def __hash__(self) -> int:
             return hash((type(self), self.schema))
@@ -419,18 +422,36 @@ def _install_homeassistant_stubs() -> None:
             self.args = args
             self.kwargs = kwargs
 
+    class NumberSelectorConfig(dict):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+
+    class NumberSelector(_BaseSelector):
+        def __init__(self, config: dict[str, Any] | None = None) -> None:
+            cfg = dict(config or {})
+            step = cfg.get("step", 1)
+            if step != "any":
+                step_f = float(step)
+                if step_f < 1e-3:
+                    raise ValueError(
+                        f"NumberSelector step must be 'any' or >= 0.001, got {step}"
+                    )
+            self.config = cfg
+            super().__init__(cfg)
+
     for cls_name in (
         "EntitySelector",
         "EntitySelectorConfig",
         "SelectSelector",
         "SelectSelectorConfig",
-        "NumberSelector",
-        "NumberSelectorConfig",
         "TextSelector",
         "TextSelectorConfig",
         "BooleanSelector",
     ):
         setattr(ha_sel, cls_name, type(cls_name, (_BaseSelector,), {}))
+
+    ha_sel.NumberSelector = NumberSelector
+    ha_sel.NumberSelectorConfig = NumberSelectorConfig
 
     ha_sel.SelectSelectorMode = types.SimpleNamespace(DROPDOWN="dropdown", LIST="list")
     ha_sel.NumberSelectorMode = types.SimpleNamespace(BOX="box", SLIDER="slider")

@@ -9,9 +9,9 @@ import {
   shouldRerenderEditor,
   t,
   toggleFilter,
-} from "./eletropostos-card-core.js?v=1.0.0";
+} from "./eletropostos-card-core.js?v=1.0.1";
 
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.0.1";
 const LEAFLET_JS_URL = `/eletropostos_assets/vendor/leaflet.js?v=${CARD_VERSION}`;
 const LEAFLET_CSS_URL = `/eletropostos_assets/vendor/leaflet.css?v=${CARD_VERSION}`;
 

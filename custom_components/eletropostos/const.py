@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "eletropostos"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 OCM_API_URL = "https://api.openchargemap.io/v3/poi/"
 OCM_USER_AGENT = f"ha-eletropostos/{VERSION}"

@@ -245,6 +245,24 @@ def test_translation_files_valid_and_key_aligned() -> None:
         assert entity_key in strings_keys
 
 
+def test_location_schema_uses_ha_compatible_number_selector_steps() -> None:
+    """Ensure every NumberSelector uses step='any' or >= 1e-3 (HA selector.py constraint)."""
+    from homeassistant.helpers.selector import NumberSelector
+    from custom_components.eletropostos.config_flow import _build_location_schema
+
+    schema = _build_location_schema(
+        {CONF_LATITUDE: -23.5505, CONF_LONGITUDE: -46.6333},
+        include_api_key=True,
+    )
+    number_selectors = [
+        val for val in schema.schema.values() if isinstance(val, NumberSelector)
+    ]
+    assert len(number_selectors) == 6
+    for sel in number_selectors:
+        step = sel.config.get("step", 1)
+        assert step == "any" or float(step) >= 1e-3
+
+
 def test_readme_documents_actual_ha_entity_ids() -> None:
     """Important #3: README must document HA-generated entity IDs from strings.json."""
     readme = Path("README.md").read_text(encoding="utf-8")

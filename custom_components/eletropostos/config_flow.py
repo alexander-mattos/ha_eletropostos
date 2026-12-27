@@ -138,7 +138,7 @@ def _build_location_schema(
 
     tracker_default = defaults.get(CONF_TRACKER_ENTITY)
     tracker_key = (
-        vol.Optional(CONF_TRACKER_ENTITY, default=tracker_default)
+        vol.Optional(CONF_TRACKER_ENTITY, description={"suggested_value": tracker_default})
         if tracker_default
         else vol.Optional(CONF_TRACKER_ENTITY)
     )
@@ -149,18 +149,18 @@ def _build_location_schema(
     lat_default = defaults.get(CONF_LATITUDE)
     lon_default = defaults.get(CONF_LONGITUDE)
     fields[
-        vol.Optional(CONF_LATITUDE, default=lat_default)
+        vol.Optional(CONF_LATITUDE, description={"suggested_value": lat_default})
         if lat_default is not None
         else vol.Optional(CONF_LATITUDE)
     ] = NumberSelector(
-        NumberSelectorConfig(min=-90, max=90, step=0.0001, mode=NumberSelectorMode.BOX)
+        NumberSelectorConfig(min=-90, max=90, step="any", mode=NumberSelectorMode.BOX)
     )
     fields[
-        vol.Optional(CONF_LONGITUDE, default=lon_default)
+        vol.Optional(CONF_LONGITUDE, description={"suggested_value": lon_default})
         if lon_default is not None
         else vol.Optional(CONF_LONGITUDE)
     ] = NumberSelector(
-        NumberSelectorConfig(min=-180, max=180, step=0.0001, mode=NumberSelectorMode.BOX)
+        NumberSelectorConfig(min=-180, max=180, step="any", mode=NumberSelectorMode.BOX)
     )
 
     fields[
