@@ -655,7 +655,11 @@ def _install_homeassistant_stubs() -> None:
 
     def async_register_command(hass: HomeAssistant, command: Callable[..., Any]) -> None:
         schema = getattr(command, "_ws_schema", {})
-        cmd_type = schema.get("type")
+        cmd_type = None
+        for key, val in schema.items():
+            if key == "type" or getattr(key, "schema", None) == "type":
+                cmd_type = val
+                break
         if isinstance(cmd_type, str):
             hass._ws_commands[cmd_type] = command
 

@@ -1,0 +1,11 @@
+refresh:
+  name: Atualizar eletropostos
+  description: Força uma consulta imediata na API do Open Charge Map para atualizar os eletropostos próximos.
+  fields:
+    entry_id:
+      name: ID da entrada de configuração
+      description: Opcional. Atualiza apenas uma instância específica da integração; se omitido, atualiza todas.
+      required: false
+      example: "01JABCDEFGHIJKLMNOPQRSTUV"
+      selector:
+        text:
