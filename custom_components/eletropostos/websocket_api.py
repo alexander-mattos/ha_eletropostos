@@ -32,6 +32,12 @@ def _resolve_coordinator(
             attr_entry_id = state.attributes.get("entry_id")
             if isinstance(attr_entry_id, str) and attr_entry_id:
                 resolved_entry_id = attr_entry_id
+        if not resolved_entry_id:
+            return (
+                None,
+                None,
+                ("not_found", f"Could not resolve entry_id from entity_id: {entity_id}"),
+            )
 
     if resolved_entry_id:
         coordinator = entries.get(resolved_entry_id)

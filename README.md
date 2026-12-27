@@ -80,7 +80,7 @@ O cartão `custom:eletropostos-card` é registrado automaticamente — basta adi
 ```yaml
 type: custom:eletropostos-card
 title: Eletropostos Próximos
-entity: sensor.eletropostos_nearby   # opcional se houver apenas 1 instância
+entity: sensor.eletropostos_nearby_stations   # opcional se houver apenas 1 instância
 initial_limit: 5
 default_view: list                   # list ou map
 ```
@@ -89,7 +89,7 @@ default_view: list                   # list ou map
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
-| `entity` | `string` | auto | Entidade `sensor.<nome>_nearby` (obrigatória apenas se você tiver 2+ instâncias) |
+| `entity` | `string` | auto | Entidade `sensor.<nome>_nearby_stations` (obrigatória apenas se você tiver 2+ instâncias) |
 | `title` | `string` | nome da entrada | Título exibido no cabeçalho |
 | `initial_limit` | `number` | `5` | Quantidade inicial de estações antes do botão "Mostrar mais" |
 | `default_view` | `string` | `list` | Visualização inicial: `list` ou `map` |
@@ -110,12 +110,12 @@ geo_location_sources:
 
 ## Entidades e Serviços
 
-Para cada instância configurada (ex.: `Eletropostos`), são criadas as seguintes entidades:
+Para cada instância configurada (ex.: `Eletropostos`), são criadas as seguintes entidades (os nomes exibidos na interface aparecem automaticamente em português quando o Home Assistant está em `pt-BR`):
 
-- `sensor.<nome>_nearby` — Quantidade de eletropostos encontrados no raio (atributos: `radius_km`, `operational_count`, `fast_dc_count`, `using_fallback`, `is_stale`, `last_updated`, `top_3`).
-- `sensor.<nome>_nearest` — Distância em `km` do eletroposto mais próximo (atributos com nome, operadora, endereço, potência, conectores e links `google_maps_url` / `waze_url`).
-- `sensor.<nome>_nearest_fast` — Distância em `km` do eletroposto de **carga rápida DC** (`≥ 50 kW` / DC) mais próximo.
-- `button.<nome>_refresh` — Botão para disparar atualização imediata sob demanda.
+- `sensor.<nome>_nearby_stations` — Quantidade de eletropostos encontrados no raio (atributos: `radius_km`, `operational_count`, `fast_dc_count`, `using_fallback`, `is_stale`, `last_updated`, `top_3`).
+- `sensor.<nome>_nearest_station` — Distância em `km` do eletroposto mais próximo (atributos com nome, operadora, endereço, potência, conectores e links `google_maps_url` / `waze_url`).
+- `sensor.<nome>_nearest_fast_dc_station` — Distância em `km` do eletroposto de **carga rápida DC** (`≥ 50 kW` / DC) mais próximo.
+- `button.<nome>_refresh_stations` — Botão para disparar atualização imediata sob demanda.
 - `geo_location.*` — Pinos efêmeros de cada eletroposto no raio (removidos automaticamente ao sair do alcance).
 
 ### Serviço `eletropostos.refresh`

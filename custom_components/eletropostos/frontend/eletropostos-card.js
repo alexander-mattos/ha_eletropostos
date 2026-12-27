@@ -4,10 +4,12 @@ import {
   formatDistance,
   formatPower,
   formatRelativeTime,
+  resolveCardBodyState,
   resolveLocale,
+  shouldRerenderEditor,
   t,
   toggleFilter,
-} from "./eletropostos-card-core.js";
+} from "./eletropostos-card-core.js?v=1.0.0";
 
 const CARD_VERSION = "1.0.0";
 const LEAFLET_JS_URL = `/eletropostos_assets/vendor/leaflet.js?v=${CARD_VERSION}`;
@@ -87,9 +89,12 @@ class EletropostosCard extends HTMLElement {
     this._viewMode = "list";
     this._expanded = false;
     this._lastEntitySignature = null;
+    this._shellBuilt = false;
+    this._leafletCssPromise = null;
     this._map = null;
     this._mapLayerGroup = null;
-    this._mapError = null;
+    this._mapFittedRefKey = null;
+    this._mapInitInProgress = false;
     this._fetchSeq = 0;
   }
 
@@ -242,6 +247,27 @@ class EletropostosCard extends HTMLElement {
     }
   }
 
+  _ensureLeafletCss() {
+    if (this._leafletCssPromise) {
+      return this._leafletCssPromise;
+    }
+    this._leafletCssPromise = new Promise((resolve) => {
+      const existing = this.shadowRoot.getElementById("ep-leaflet-css");
+      if (existing) {
+        resolve();
+        return;
+      }
+      const link = document.createElement("link");
+      link.id = "ep-leaflet-css";
+      link.rel = "stylesheet";
+      link.href = LEAFLET_CSS_URL;
+      link.onload = () => resolve();
+      link.onerror = () => resolve();
+      this.shadowRoot.prepend(link);
+    });
+    return this._leafletCssPromise;
+  }
+
   _destroyMap() {
     if (this._map) {
       try {
@@ -251,106 +277,390 @@ class EletropostosCard extends HTMLElement {
       }
       this._map = null;
       this._mapLayerGroup = null;
+      this._mapFittedRefKey = null;
     }
   }
 
-  async _renderMap(filteredStations) {
+  _ensureShell() {
+    if (this._shellBuilt) {
+      return;
+    }
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif);
+        }
+        ha-card {
+          background: var(--ha-card-background, var(--card-background-color, #fff));
+          color: var(--primary-text-color, #212121);
+          border-radius: var(--ha-card-border-radius, 12px);
+          overflow: hidden;
+        }
+        .ep-wrap { padding: 14px 16px 16px; }
+        .ep-header {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 10px;
+          margin-bottom: 10px;
+        }
+        .ep-title { font-size: 1.15rem; font-weight: 600; line-height: 1.3; }
+        .ep-subtitle {
+          font-size: 0.82rem;
+          color: var(--secondary-text-color, #666);
+          margin-top: 2px;
+        }
+        .ep-header-actions { display: flex; gap: 6px; flex-shrink: 0; }
+        .ep-btn {
+          border: 1px solid var(--divider-color, rgba(127,127,127,0.3));
+          background: transparent;
+          color: var(--primary-text-color, inherit);
+          border-radius: 8px;
+          padding: 5px 10px;
+          font-size: 0.8rem;
+          font-weight: 500;
+          cursor: pointer;
+        }
+        .ep-btn:hover { background: rgba(127, 127, 127, 0.12); }
+        .ep-btn:disabled { opacity: 0.55; cursor: default; }
+        .ep-banner {
+          font-size: 0.8rem;
+          padding: 7px 10px;
+          border-radius: 8px;
+          margin-bottom: 8px;
+        }
+        .ep-banner-info { background: rgba(3, 169, 244, 0.12); color: var(--primary-text-color); }
+        .ep-banner-warn { background: rgba(255, 152, 0, 0.16); color: var(--primary-text-color); }
+        .ep-banner-err { background: rgba(244, 67, 54, 0.16); color: var(--primary-text-color); }
+        .ep-toolbar {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          margin-bottom: 12px;
+        }
+        .ep-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .ep-chip {
+          border: 1px solid var(--divider-color, rgba(127,127,127,0.35));
+          background: transparent;
+          color: var(--primary-text-color, inherit);
+          border-radius: 999px;
+          padding: 4px 10px;
+          font-size: 0.78rem;
+          cursor: pointer;
+          transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .ep-chip.active {
+          background: var(--primary-color, #03a9f4);
+          border-color: var(--primary-color, #03a9f4);
+          color: #fff;
+          font-weight: 600;
+        }
+        .ep-sort {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 0.78rem;
+          color: var(--secondary-text-color, #666);
+        }
+        .ep-sort select {
+          background: var(--card-background-color, transparent);
+          color: var(--primary-text-color, inherit);
+          border: 1px solid var(--divider-color, rgba(127,127,127,0.35));
+          border-radius: 6px;
+          padding: 3px 6px;
+          font-size: 0.78rem;
+        }
+        .ep-list { display: flex; flex-direction: column; gap: 10px; }
+        .ep-station {
+          border: 1px solid var(--divider-color, rgba(127,127,127,0.22));
+          border-radius: 10px;
+          padding: 10px 12px;
+          background: rgba(127, 127, 127, 0.04);
+        }
+        .ep-station-top {
+          display: flex;
+          justify-content: space-between;
+          align-items: baseline;
+          gap: 8px;
+        }
+        .ep-station-title-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+        .ep-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+        .ep-dot-ok { background: #2e7d32; }
+        .ep-dot-off { background: #c62828; }
+        .ep-dot-unk { background: #9e9e9e; }
+        .ep-station-title { font-weight: 600; font-size: 0.94rem; }
+        .ep-distance {
+          font-weight: 700;
+          font-size: 0.92rem;
+          color: var(--primary-color, #03a9f4);
+          white-space: nowrap;
+        }
+        .ep-station-sub {
+          font-size: 0.8rem;
+          color: var(--secondary-text-color, #666);
+          margin: 3px 0 7px 16px;
+        }
+        .ep-station-meta {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+          margin-left: 16px;
+          margin-bottom: 8px;
+        }
+        .ep-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+        .ep-badge, .ep-pill { font-size: 0.74rem; padding: 2px 7px; border-radius: 6px; }
+        .ep-badge-dc { background: rgba(46, 125, 50, 0.16); color: #2e7d32; font-weight: 600; }
+        .ep-badge-ac { background: rgba(25, 118, 210, 0.14); color: #1976d2; font-weight: 600; }
+        .ep-pill { background: rgba(127, 127, 127, 0.14); color: var(--primary-text-color, inherit); }
+        .ep-cost, .ep-status-text { font-size: 0.76rem; color: var(--secondary-text-color, #666); }
+        .ep-cost-free { color: #2e7d32; font-weight: 600; }
+        .ep-station-actions { display: flex; gap: 8px; margin-left: 16px; }
+        .ep-route-btn {
+          text-decoration: none;
+          font-size: 0.78rem;
+          font-weight: 500;
+          padding: 4px 10px;
+          border-radius: 7px;
+          border: 1px solid var(--divider-color, rgba(127,127,127,0.32));
+          color: var(--primary-text-color, inherit);
+        }
+        .ep-route-btn:hover { background: rgba(127, 127, 127, 0.12); }
+        .ep-more-btn {
+          width: 100%;
+          margin-top: 10px;
+          padding: 8px;
+          border-radius: 8px;
+          border: 1px dashed var(--divider-color, rgba(127,127,127,0.35));
+          background: transparent;
+          color: var(--primary-color, #03a9f4);
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .ep-empty {
+          text-align: center;
+          padding: 20px 10px;
+          color: var(--secondary-text-color, #666);
+          font-size: 0.9rem;
+        }
+        .ep-link-btn {
+          margin-top: 8px;
+          border: none;
+          background: transparent;
+          color: var(--primary-color, #03a9f4);
+          font-weight: 600;
+          cursor: pointer;
+          text-decoration: underline;
+        }
+        .ep-map {
+          width: 100%;
+          height: 360px;
+          border-radius: 10px;
+          overflow: hidden;
+          border: 1px solid var(--divider-color, rgba(127,127,127,0.25));
+        }
+        .ep-hidden { display: none !important; }
+        .ep-pin {
+          width: 14px;
+          height: 14px;
+          border-radius: 50%;
+          border: 2px solid #fff;
+          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+        }
+        .ep-pin-ref { background: #1976d2; width: 16px; height: 16px; }
+        .ep-pin-dc { background: #2e7d32; }
+        .ep-pin-ac { background: #f57c00; }
+        .ep-pin-off { background: #757575; }
+        .ep-popup { font-size: 0.82rem; color: #212121; }
+        .ep-popup-title { font-weight: 700; margin-bottom: 2px; }
+        .ep-popup-sub { color: #555; margin-bottom: 4px; }
+        .ep-popup-conn { margin-bottom: 6px; }
+        .ep-popup-actions { display: flex; gap: 10px; }
+        .ep-popup-actions a { color: #1976d2; font-weight: 600; text-decoration: none; }
+      </style>
+      <ha-card>
+        <div class="ep-wrap">
+          <div class="ep-header">
+            <div>
+              <div class="ep-title" id="ep-title"></div>
+              <div class="ep-subtitle" id="ep-subtitle"></div>
+            </div>
+            <div class="ep-header-actions">
+              <button type="button" class="ep-btn" id="ep-toggle-view"></button>
+              <button type="button" class="ep-btn" id="ep-refresh"></button>
+            </div>
+          </div>
+          <div id="ep-banners"></div>
+          <div class="ep-toolbar" id="ep-toolbar">
+            <div class="ep-chips" id="ep-chips"></div>
+            <label class="ep-sort">
+              <span id="ep-sort-label"></span>
+              <select id="ep-sort-select">
+                <option value="distance" id="ep-opt-distance"></option>
+                <option value="power" id="ep-opt-power"></option>
+              </select>
+            </label>
+          </div>
+          <div id="ep-content"></div>
+          <div id="ep-map" class="ep-map ep-hidden"></div>
+        </div>
+      </ha-card>
+    `;
+
+    const root = this.shadowRoot;
+    root.getElementById("ep-toggle-view").addEventListener("click", () => {
+      this._viewMode = this._viewMode === "map" ? "list" : "map";
+      this._render();
+    });
+    root.getElementById("ep-refresh").addEventListener("click", () => {
+      this._handleManualRefresh();
+    });
+    root.getElementById("ep-sort-select").addEventListener("change", (ev) => {
+      this._sortBy = ev.target.value === "power" ? "power" : "distance";
+      this._render();
+    });
+    root.getElementById("ep-chips").addEventListener("click", (ev) => {
+      const btn = ev.target.closest(".ep-chip");
+      if (!btn) {
+        return;
+      }
+      this._activeFilters = toggleFilter(this._activeFilters, btn.dataset.filter);
+      this._expanded = false;
+      this._render();
+    });
+    root.getElementById("ep-content").addEventListener("click", (ev) => {
+      if (ev.target.closest("#ep-clear-filters")) {
+        this._activeFilters = new Set();
+        this._render();
+      } else if (ev.target.closest("#ep-toggle-more")) {
+        this._expanded = !this._expanded;
+        this._render();
+      }
+    });
+
+    this._shellBuilt = true;
+  }
+
+  async _syncMap(filteredStations) {
     const mapContainer = this.shadowRoot.getElementById("ep-map");
     if (!mapContainer) {
       return;
     }
     const locale = this._locale();
-    try {
-      const L = await ensureLeafletLoaded();
-      this._mapError = null;
-      if (!this.shadowRoot.getElementById("ep-map")) {
+    if (!this._map) {
+      if (this._mapInitInProgress) {
         return;
       }
-      this._destroyMap();
-
-      const meta = this._data?.meta || {};
-      const refLat = typeof meta.reference_lat === "number" ? meta.reference_lat : -23.5505;
-      const refLon = typeof meta.reference_lon === "number" ? meta.reference_lon : -46.6333;
-
-      this._map = L.map(mapContainer, { zoomControl: true, scrollWheelZoom: true }).setView(
-        [refLat, refLon],
-        13
-      );
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap",
-      }).addTo(this._map);
-
-      this._mapLayerGroup = L.layerGroup().addTo(this._map);
-      const bounds = [];
-
-      if (typeof meta.reference_lat === "number" && typeof meta.reference_lon === "number") {
-        const refIcon = L.divIcon({
-          className: "ep-pin-wrapper",
-          html: '<div class="ep-pin ep-pin-ref"></div>',
-          iconSize: [18, 18],
-          iconAnchor: [9, 9],
-        });
-        L.marker([refLat, refLon], { icon: refIcon })
-          .bindPopup(
-            `<strong>${escapeHtml(meta.source_label || t(locale, "your_location"))}</strong>`
-          )
-          .addTo(this._mapLayerGroup);
-        bounds.push([refLat, refLon]);
-      }
-
-      for (const st of filteredStations) {
-        if (typeof st.latitude !== "number" || typeof st.longitude !== "number") {
-          continue;
+      this._mapInitInProgress = true;
+      try {
+        const [L] = await Promise.all([ensureLeafletLoaded(), this._ensureLeafletCss()]);
+        if (this._viewMode !== "map" || !this.isConnected) {
+          return;
         }
-        const pinClass =
-          st.is_operational === false
-            ? "ep-pin-off"
-            : st.is_fast_dc
-            ? "ep-pin-dc"
-            : "ep-pin-ac";
-        const icon = L.divIcon({
-          className: "ep-pin-wrapper",
-          html: `<div class="ep-pin ${pinClass}"></div>`,
-          iconSize: [16, 16],
-          iconAnchor: [8, 8],
-        });
+        const meta = this._data?.meta || {};
+        const refLat = typeof meta.reference_lat === "number" ? meta.reference_lat : -23.5505;
+        const refLon = typeof meta.reference_lon === "number" ? meta.reference_lon : -46.6333;
 
-        const connectorsHtml = (st.connectors || [])
-          .map((c) => escapeHtml(formatConnectorLabel(c, locale)))
-          .join("<br>");
-
-        const popupHtml = `
-          <div class="ep-popup">
-            <div class="ep-popup-title">${escapeHtml(st.title)}</div>
-            <div class="ep-popup-sub">${escapeHtml(formatDistance(st.distance_km, locale))}${
-          st.operator ? ` · ${escapeHtml(st.operator)}` : ""
-        }</div>
-            ${connectorsHtml ? `<div class="ep-popup-conn">${connectorsHtml}</div>` : ""}
-            <div class="ep-popup-actions">
-              <a href="${escapeHtml(safeExternalUrl(st.google_maps_url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(t(locale, "google_maps"))}</a>
-              <a href="${escapeHtml(safeExternalUrl(st.waze_url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(t(locale, "waze"))}</a>
-            </div>
-          </div>
-        `;
-        L.marker([st.latitude, st.longitude], { icon })
-          .bindPopup(popupHtml)
-          .addTo(this._mapLayerGroup);
-        bounds.push([st.latitude, st.longitude]);
+        this._map = L.map(mapContainer, { zoomControl: true, scrollWheelZoom: true }).setView(
+          [refLat, refLon],
+          13
+        );
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: "&copy; OpenStreetMap",
+        }).addTo(this._map);
+        this._mapLayerGroup = L.layerGroup().addTo(this._map);
+      } catch (_err) {
+        mapContainer.innerHTML = `<div class="ep-empty">${escapeHtml(
+          t(locale, "map_unavailable")
+        )}</div>`;
+        return;
+      } finally {
+        this._mapInitInProgress = false;
       }
-
-      if (bounds.length > 1) {
-        this._map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15 });
-      }
-      setTimeout(() => {
-        if (this._map) {
-          this._map.invalidateSize();
-        }
-      }, 60);
-    } catch (_err) {
-      this._mapError = t(locale, "map_unavailable");
-      mapContainer.innerHTML = `<div class="ep-empty">${escapeHtml(this._mapError)}</div>`;
     }
+
+    this._updateMapMarkers(filteredStations, locale);
+  }
+
+  _updateMapMarkers(filteredStations, locale) {
+    if (!this._map || !this._mapLayerGroup || !window.L) {
+      return;
+    }
+    const L = window.L;
+    this._mapLayerGroup.clearLayers();
+
+    const meta = this._data?.meta || {};
+    const bounds = [];
+
+    if (typeof meta.reference_lat === "number" && typeof meta.reference_lon === "number") {
+      const refIcon = L.divIcon({
+        className: "ep-pin-wrapper",
+        html: '<div class="ep-pin ep-pin-ref"></div>',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+      });
+      L.marker([meta.reference_lat, meta.reference_lon], { icon: refIcon })
+        .bindPopup(
+          `<strong>${escapeHtml(meta.source_label || t(locale, "your_location"))}</strong>`
+        )
+        .addTo(this._mapLayerGroup);
+      bounds.push([meta.reference_lat, meta.reference_lon]);
+    }
+
+    for (const st of filteredStations) {
+      if (typeof st.latitude !== "number" || typeof st.longitude !== "number") {
+        continue;
+      }
+      const pinClass =
+        st.is_operational === false
+          ? "ep-pin-off"
+          : st.is_fast_dc
+          ? "ep-pin-dc"
+          : "ep-pin-ac";
+      const icon = L.divIcon({
+        className: "ep-pin-wrapper",
+        html: `<div class="ep-pin ${pinClass}"></div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      });
+      const connectorsHtml = (st.connectors || [])
+        .map((c) => escapeHtml(formatConnectorLabel(c, locale)))
+        .join("<br>");
+
+      const popupHtml = `
+        <div class="ep-popup">
+          <div class="ep-popup-title">${escapeHtml(st.title)}</div>
+          <div class="ep-popup-sub">${escapeHtml(formatDistance(st.distance_km, locale))}${
+        st.operator ? ` · ${escapeHtml(st.operator)}` : ""
+      }</div>
+          ${connectorsHtml ? `<div class="ep-popup-conn">${connectorsHtml}</div>` : ""}
+          <div class="ep-popup-actions">
+            <a href="${escapeHtml(safeExternalUrl(st.google_maps_url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+        t(locale, "google_maps")
+      )}</a>
+            <a href="${escapeHtml(safeExternalUrl(st.waze_url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+        t(locale, "waze")
+      )}</a>
+          </div>
+        </div>
+      `;
+      L.marker([st.latitude, st.longitude], { icon })
+        .bindPopup(popupHtml)
+        .addTo(this._mapLayerGroup);
+      bounds.push([st.latitude, st.longitude]);
+    }
+
+    const refKey = `${meta.reference_lat}|${meta.reference_lon}`;
+    if (this._mapFittedRefKey !== refKey && bounds.length > 1) {
+      this._map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15 });
+      this._mapFittedRefKey = refKey;
+    }
+    this._map.invalidateSize();
   }
 
   _renderStationItem(station, locale) {
@@ -425,6 +735,8 @@ class EletropostosCard extends HTMLElement {
   }
 
   _render() {
+    this._ensureShell();
+    const root = this.shadowRoot;
     const locale = this._locale();
     const meta = this._data?.meta || {};
     const allStations = this._data?.stations || [];
@@ -454,35 +766,86 @@ class EletropostosCard extends HTMLElement {
       subtitleParts.push(relTime);
     }
 
+    root.getElementById("ep-title").textContent = `⚡ ${title}`;
+    root.getElementById("ep-subtitle").textContent = subtitleParts.join(" · ");
+    root.getElementById("ep-toggle-view").textContent =
+      this._viewMode === "map" ? t(locale, "list_view") : t(locale, "map_view");
+
+    const refreshBtn = root.getElementById("ep-refresh");
+    refreshBtn.disabled = this._refreshing;
+    refreshBtn.textContent = `${this._refreshing ? "⏳" : "↻"} ${
+      this._refreshing ? t(locale, "refreshing") : t(locale, "refresh")
+    }`;
+
     const banners = [];
     if (meta.using_fallback) {
-      banners.push(`<div class="ep-banner ep-banner-info">ℹ ${escapeHtml(t(locale, "fallback_warning"))}</div>`);
+      banners.push(
+        `<div class="ep-banner ep-banner-info">ℹ ${escapeHtml(
+          t(locale, "fallback_warning")
+        )}</div>`
+      );
     }
     if (meta.is_stale) {
-      banners.push(`<div class="ep-banner ep-banner-warn">⚠ ${escapeHtml(t(locale, "stale_warning"))}</div>`);
+      banners.push(
+        `<div class="ep-banner ep-banner-warn">⚠ ${escapeHtml(
+          t(locale, "stale_warning")
+        )}</div>`
+      );
     }
     if (this._error) {
       banners.push(`<div class="ep-banner ep-banner-err">⚠ ${escapeHtml(this._error)}</div>`);
     }
+    root.getElementById("ep-banners").innerHTML = banners.join("");
 
-    const chipsHtml = QUICK_FILTERS.map((fid) => {
+    root.getElementById("ep-chips").innerHTML = QUICK_FILTERS.map((fid) => {
       const isActive =
         fid === "all" ? this._activeFilters.size === 0 : this._activeFilters.has(fid);
       const prefix = fid === "fast_dc" ? "⚡ " : fid === "operational" ? "✓ " : "";
-      return `<button type="button" class="ep-chip ${isActive ? "active" : ""}" data-filter="${fid}">${prefix}${escapeHtml(
-        t(locale, fid)
-      )}</button>`;
+      return `<button type="button" class="ep-chip ${
+        isActive ? "active" : ""
+      }" data-filter="${fid}">${prefix}${escapeHtml(t(locale, fid))}</button>`;
     }).join("");
 
-    let bodyHtml = "";
-    if (this._loading) {
-      bodyHtml = `<div class="ep-empty">${escapeHtml(t(locale, "loading"))}</div>`;
-    } else if (this._viewMode === "map") {
-      bodyHtml = `<div id="ep-map" class="ep-map"></div>`;
-    } else if (allStations.length === 0 && !this._error) {
-      bodyHtml = `<div class="ep-empty">${escapeHtml(t(locale, "empty_no_stations"))}</div>`;
-    } else if (filteredStations.length === 0) {
-      bodyHtml = `
+    root.getElementById("ep-sort-label").textContent = t(locale, "sort_label");
+    root.getElementById("ep-opt-distance").textContent = t(locale, "sort_distance");
+    root.getElementById("ep-opt-power").textContent = t(locale, "sort_power");
+    root.getElementById("ep-sort-select").value = this._sortBy;
+
+    const bodyState = resolveCardBodyState({
+      loading: this._loading,
+      error: this._error,
+      hasData: Boolean(this._data),
+      allStationsCount: allStations.length,
+      filteredStationsCount: filteredStations.length,
+      viewMode: this._viewMode,
+    });
+
+    const contentEl = root.getElementById("ep-content");
+    const mapEl = root.getElementById("ep-map");
+    const toolbarEl = root.getElementById("ep-toolbar");
+    toolbarEl.classList.toggle("ep-hidden", bodyState === "error");
+
+    if (bodyState === "map") {
+      contentEl.innerHTML = "";
+      contentEl.classList.add("ep-hidden");
+      mapEl.classList.remove("ep-hidden");
+      this._syncMap(filteredStations);
+      return;
+    }
+
+    mapEl.classList.add("ep-hidden");
+    contentEl.classList.remove("ep-hidden");
+
+    if (bodyState === "loading") {
+      contentEl.innerHTML = `<div class="ep-empty">${escapeHtml(t(locale, "loading"))}</div>`;
+    } else if (bodyState === "error") {
+      contentEl.innerHTML = "";
+    } else if (bodyState === "empty_no_stations") {
+      contentEl.innerHTML = `<div class="ep-empty">${escapeHtml(
+        t(locale, "empty_no_stations")
+      )}</div>`;
+    } else if (bodyState === "empty_filtered") {
+      contentEl.innerHTML = `
         <div class="ep-empty">
           <div>${escapeHtml(t(locale, "empty_filtered"))}</div>
           <button type="button" class="ep-link-btn" id="ep-clear-filters">${escapeHtml(
@@ -505,361 +868,8 @@ class EletropostosCard extends HTMLElement {
               t(locale, "show_less")
             )}</button>`
           : "";
-      bodyHtml = `<div class="ep-list">${listHtml}</div>${moreBtn}`;
+      contentEl.innerHTML = `<div class="ep-list">${listHtml}</div>${moreBtn}`;
     }
-
-    if (this._viewMode !== "map") {
-      this._destroyMap();
-    }
-
-    this.shadowRoot.innerHTML = `
-      <link rel="stylesheet" href="${LEAFLET_CSS_URL}">
-      <style>
-        :host {
-          display: block;
-          font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif);
-        }
-        ha-card {
-          background: var(--ha-card-background, var(--card-background-color, #fff));
-          color: var(--primary-text-color, #212121);
-          border-radius: var(--ha-card-border-radius, 12px);
-          overflow: hidden;
-        }
-        .ep-wrap {
-          padding: 14px 16px 16px;
-        }
-        .ep-header {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 10px;
-          margin-bottom: 10px;
-        }
-        .ep-title {
-          font-size: 1.15rem;
-          font-weight: 600;
-          line-height: 1.3;
-        }
-        .ep-subtitle {
-          font-size: 0.82rem;
-          color: var(--secondary-text-color, #666);
-          margin-top: 2px;
-        }
-        .ep-header-actions {
-          display: flex;
-          gap: 6px;
-          flex-shrink: 0;
-        }
-        .ep-btn {
-          border: 1px solid var(--divider-color, rgba(127,127,127,0.3));
-          background: transparent;
-          color: var(--primary-text-color, inherit);
-          border-radius: 8px;
-          padding: 5px 10px;
-          font-size: 0.8rem;
-          font-weight: 500;
-          cursor: pointer;
-        }
-        .ep-btn:hover {
-          background: rgba(127, 127, 127, 0.12);
-        }
-        .ep-btn:disabled {
-          opacity: 0.55;
-          cursor: default;
-        }
-        .ep-banner {
-          font-size: 0.8rem;
-          padding: 7px 10px;
-          border-radius: 8px;
-          margin-bottom: 8px;
-        }
-        .ep-banner-info {
-          background: rgba(3, 169, 244, 0.12);
-          color: var(--primary-text-color);
-        }
-        .ep-banner-warn {
-          background: rgba(255, 152, 0, 0.16);
-          color: var(--primary-text-color);
-        }
-        .ep-banner-err {
-          background: rgba(244, 67, 54, 0.16);
-          color: var(--primary-text-color);
-        }
-        .ep-toolbar {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          justify-content: space-between;
-          gap: 8px;
-          margin-bottom: 12px;
-        }
-        .ep-chips {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
-        }
-        .ep-chip {
-          border: 1px solid var(--divider-color, rgba(127,127,127,0.35));
-          background: transparent;
-          color: var(--primary-text-color, inherit);
-          border-radius: 999px;
-          padding: 4px 10px;
-          font-size: 0.78rem;
-          cursor: pointer;
-          transition: background 0.15s ease, border-color 0.15s ease;
-        }
-        .ep-chip.active {
-          background: var(--primary-color, #03a9f4);
-          border-color: var(--primary-color, #03a9f4);
-          color: #fff;
-          font-weight: 600;
-        }
-        .ep-sort {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 0.78rem;
-          color: var(--secondary-text-color, #666);
-        }
-        .ep-sort select {
-          background: var(--card-background-color, transparent);
-          color: var(--primary-text-color, inherit);
-          border: 1px solid var(--divider-color, rgba(127,127,127,0.35));
-          border-radius: 6px;
-          padding: 3px 6px;
-          font-size: 0.78rem;
-        }
-        .ep-list {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-        }
-        .ep-station {
-          border: 1px solid var(--divider-color, rgba(127,127,127,0.22));
-          border-radius: 10px;
-          padding: 10px 12px;
-          background: rgba(127, 127, 127, 0.04);
-        }
-        .ep-station-top {
-          display: flex;
-          justify-content: space-between;
-          align-items: baseline;
-          gap: 8px;
-        }
-        .ep-station-title-row {
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          min-width: 0;
-        }
-        .ep-dot {
-          width: 9px;
-          height: 9px;
-          border-radius: 50%;
-          flex-shrink: 0;
-        }
-        .ep-dot-ok { background: #2e7d32; }
-        .ep-dot-off { background: #c62828; }
-        .ep-dot-unk { background: #9e9e9e; }
-        .ep-station-title {
-          font-weight: 600;
-          font-size: 0.94rem;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .ep-distance {
-          font-weight: 700;
-          font-size: 0.92rem;
-          color: var(--primary-color, #03a9f4);
-          white-space: nowrap;
-        }
-        .ep-station-sub {
-          font-size: 0.8rem;
-          color: var(--secondary-text-color, #666);
-          margin: 3px 0 7px 16px;
-        }
-        .ep-station-meta {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          justify-content: space-between;
-          gap: 6px;
-          margin-left: 16px;
-          margin-bottom: 8px;
-        }
-        .ep-pills {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 5px;
-        }
-        .ep-badge, .ep-pill {
-          font-size: 0.74rem;
-          padding: 2px 7px;
-          border-radius: 6px;
-        }
-        .ep-badge-dc {
-          background: rgba(46, 125, 50, 0.16);
-          color: #2e7d32;
-          font-weight: 600;
-        }
-        .ep-badge-ac {
-          background: rgba(25, 118, 210, 0.14);
-          color: #1976d2;
-          font-weight: 600;
-        }
-        .ep-pill {
-          background: rgba(127, 127, 127, 0.14);
-          color: var(--primary-text-color, inherit);
-        }
-        .ep-cost, .ep-status-text {
-          font-size: 0.76rem;
-          color: var(--secondary-text-color, #666);
-        }
-        .ep-cost-free {
-          color: #2e7d32;
-          font-weight: 600;
-        }
-        .ep-station-actions {
-          display: flex;
-          gap: 8px;
-          margin-left: 16px;
-        }
-        .ep-route-btn {
-          text-decoration: none;
-          font-size: 0.78rem;
-          font-weight: 500;
-          padding: 4px 10px;
-          border-radius: 7px;
-          border: 1px solid var(--divider-color, rgba(127,127,127,0.32));
-          color: var(--primary-text-color, inherit);
-        }
-        .ep-route-btn:hover {
-          background: rgba(127, 127, 127, 0.12);
-        }
-        .ep-more-btn {
-          width: 100%;
-          margin-top: 10px;
-          padding: 8px;
-          border-radius: 8px;
-          border: 1px dashed var(--divider-color, rgba(127,127,127,0.35));
-          background: transparent;
-          color: var(--primary-color, #03a9f4);
-          font-weight: 600;
-          cursor: pointer;
-        }
-        .ep-empty {
-          text-align: center;
-          padding: 20px 10px;
-          color: var(--secondary-text-color, #666);
-          font-size: 0.9rem;
-        }
-        .ep-link-btn {
-          margin-top: 8px;
-          border: none;
-          background: transparent;
-          color: var(--primary-color, #03a9f4);
-          font-weight: 600;
-          cursor: pointer;
-          text-decoration: underline;
-        }
-        .ep-map {
-          width: 100%;
-          height: 360px;
-          border-radius: 10px;
-          overflow: hidden;
-          border: 1px solid var(--divider-color, rgba(127,127,127,0.25));
-        }
-        .ep-pin {
-          width: 14px;
-          height: 14px;
-          border-radius: 50%;
-          border: 2px solid #fff;
-          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-        }
-        .ep-pin-ref { background: #1976d2; width: 16px; height: 16px; }
-        .ep-pin-dc { background: #2e7d32; }
-        .ep-pin-ac { background: #f57c00; }
-        .ep-pin-off { background: #757575; }
-        .ep-popup { font-size: 0.82rem; color: #212121; }
-        .ep-popup-title { font-weight: 700; margin-bottom: 2px; }
-        .ep-popup-sub { color: #555; margin-bottom: 4px; }
-        .ep-popup-conn { margin-bottom: 6px; }
-        .ep-popup-actions { display: flex; gap: 10px; }
-        .ep-popup-actions a { color: #1976d2; font-weight: 600; text-decoration: none; }
-      </style>
-      <ha-card>
-        <div class="ep-wrap">
-          <div class="ep-header">
-            <div>
-              <div class="ep-title">⚡ ${escapeHtml(title)}</div>
-              <div class="ep-subtitle">${escapeHtml(subtitleParts.join(" · "))}</div>
-            </div>
-            <div class="ep-header-actions">
-              <button type="button" class="ep-btn" id="ep-toggle-view">
-                ${escapeHtml(this._viewMode === "map" ? t(locale, "list_view") : t(locale, "map_view"))}
-              </button>
-              <button type="button" class="ep-btn" id="ep-refresh" ${this._refreshing ? "disabled" : ""}>
-                ${this._refreshing ? "⏳" : "↻"} ${escapeHtml(
-      this._refreshing ? t(locale, "refreshing") : t(locale, "refresh")
-    )}
-              </button>
-            </div>
-          </div>
-          ${banners.join("")}
-          <div class="ep-toolbar">
-            <div class="ep-chips">${chipsHtml}</div>
-            <label class="ep-sort">
-              ${escapeHtml(t(locale, "sort_label"))}
-              <select id="ep-sort-select">
-                <option value="distance" ${this._sortBy === "distance" ? "selected" : ""}>${escapeHtml(
-      t(locale, "sort_distance")
-    )}</option>
-                <option value="power" ${this._sortBy === "power" ? "selected" : ""}>${escapeHtml(
-      t(locale, "sort_power")
-    )}</option>
-              </select>
-            </label>
-          </div>
-          ${bodyHtml}
-        </div>
-      </ha-card>
-    `;
-
-    this._bindEvents(filteredStations);
-    if (this._viewMode === "map" && !this._loading) {
-      this._renderMap(filteredStations);
-    }
-  }
-
-  _bindEvents(filteredStations) {
-    const root = this.shadowRoot;
-    root.getElementById("ep-toggle-view")?.addEventListener("click", () => {
-      this._viewMode = this._viewMode === "map" ? "list" : "map";
-      this._render();
-    });
-    root.getElementById("ep-refresh")?.addEventListener("click", () => {
-      this._handleManualRefresh();
-    });
-    root.getElementById("ep-sort-select")?.addEventListener("change", (ev) => {
-      this._sortBy = ev.target.value === "power" ? "power" : "distance";
-      this._render();
-    });
-    root.querySelectorAll(".ep-chip").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._activeFilters = toggleFilter(this._activeFilters, btn.dataset.filter);
-        this._expanded = false;
-        this._render();
-      });
-    });
-    root.getElementById("ep-clear-filters")?.addEventListener("click", () => {
-      this._activeFilters = new Set();
-      this._render();
-    });
-    root.getElementById("ep-toggle-more")?.addEventListener("click", () => {
-      this._expanded = !this._expanded;
-      this._render();
-    });
-    void filteredStations;
   }
 }
 
@@ -869,16 +879,35 @@ class EletropostosCardEditor extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._config = {};
     this._hass = null;
+    this._lastEditorSnapshot = null;
   }
 
   setConfig(config) {
     this._config = { ...config };
+    this._lastEditorSnapshot = null;
     this._render();
   }
 
   set hass(hass) {
     this._hass = hass;
-    this._render();
+    const nextSnapshot = this._buildSnapshot(hass);
+    if (shouldRerenderEditor(this._lastEditorSnapshot, nextSnapshot)) {
+      this._lastEditorSnapshot = nextSnapshot;
+      this._render();
+    }
+  }
+
+  _buildSnapshot(hass) {
+    const locale = resolveLocale(hass?.language);
+    const entities = Object.keys(hass?.states || {})
+      .filter(
+        (eid) =>
+          eid.startsWith("sensor.") &&
+          hass.states[eid]?.attributes?.entry_id &&
+          Array.isArray(hass.states[eid]?.attributes?.top_3)
+      )
+      .sort();
+    return { locale, entities };
   }
 
   _emitChange(patch) {
@@ -893,15 +922,8 @@ class EletropostosCardEditor extends HTMLElement {
   }
 
   _render() {
-    const locale = resolveLocale(this._hass?.language);
-    const entities = Object.keys(this._hass?.states || {})
-      .filter(
-        (eid) =>
-          eid.startsWith("sensor.") &&
-          this._hass.states[eid]?.attributes?.entry_id &&
-          Array.isArray(this._hass.states[eid]?.attributes?.top_3)
-      )
-      .sort();
+    const snapshot = this._lastEditorSnapshot || this._buildSnapshot(this._hass);
+    const { locale, entities } = snapshot;
 
     const entityOptions = [
       `<option value="">-- Auto --</option>`,
@@ -943,12 +965,12 @@ class EletropostosCardEditor extends HTMLElement {
         <label>
           ${escapeHtml(t(locale, "editor_default_view"))}
           <select id="ed-view">
-            <option value="list" ${this._config.default_view !== "map" ? "selected" : ""}>${escapeHtml(
-      t(locale, "list_view")
-    )}</option>
-            <option value="map" ${this._config.default_view === "map" ? "selected" : ""}>${escapeHtml(
-      t(locale, "map_view")
-    )}</option>
+            <option value="list" ${
+              this._config.default_view !== "map" ? "selected" : ""
+            }>${escapeHtml(t(locale, "list_view"))}</option>
+            <option value="map" ${
+              this._config.default_view === "map" ? "selected" : ""
+            }>${escapeHtml(t(locale, "map_view"))}</option>
           </select>
         </label>
       </div>
@@ -981,7 +1003,8 @@ if (!window.customCards.some((card) => card.type === "eletropostos-card")) {
   window.customCards.push({
     type: "eletropostos-card",
     name: "Eletropostos Próximos",
-    description: "Localize eletropostos próximos via Open Charge Map com filtros rápidos, mapa e rotas.",
+    description:
+      "Localize eletropostos próximos via Open Charge Map com filtros rápidos, mapa e rotas.",
     preview: true,
   });
 }

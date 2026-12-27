@@ -325,8 +325,8 @@ def _install_homeassistant_stubs() -> None:
             return {"type": "abort", "reason": reason}
 
     class OptionsFlow:
-        def __init__(self, config_entry: ConfigEntry | None = None) -> None:
-            self._config_entry = config_entry
+        def __init__(self) -> None:
+            self._config_entry: ConfigEntry | None = None
             self.hass: HomeAssistant | None = None
 
         @property

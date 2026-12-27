@@ -145,7 +145,8 @@ async def test_options_flow_updates_settings_and_validates_changed_key() -> None
             CONF_ENABLE_GEO_LOCATION: True,
         },
     )
-    options_flow = EletropostosOptionsFlow(entry)
+    options_flow = EletropostosConfigFlow.async_get_options_flow(entry)
+    options_flow._config_entry = entry  # set by HA core in 2024.11+
     options_flow.hass = hass
 
     with patch(
@@ -242,3 +243,14 @@ def test_translation_files_valid_and_key_aligned() -> None:
 
     for entity_key in ("entity.sensor.nearby.name", "entity.sensor.nearest.name", "entity.sensor.nearest_fast.name", "entity.button.refresh.name"):
         assert entity_key in strings_keys
+
+
+def test_readme_documents_actual_ha_entity_ids() -> None:
+    """Important #3: README must document HA-generated entity IDs from strings.json."""
+    readme = Path("README.md").read_text(encoding="utf-8")
+    assert "sensor.eletropostos_nearby_stations" in readme
+    assert "sensor.<nome>_nearby_stations" in readme
+    assert "sensor.<nome>_nearest_station" in readme
+    assert "sensor.<nome>_nearest_fast_dc_station" in readme
+    assert "button.<nome>_refresh_stations" in readme
+    assert "sensor.eletropostos_nearby " not in readme

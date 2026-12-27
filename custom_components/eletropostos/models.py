@@ -17,17 +17,29 @@ from .const import (
 
 _EARTH_RADIUS_KM = 6371.0
 
-_NON_ZERO_PRICE_RE = re.compile(
-    r"(?:r\$|\$|€|£|brl|usd|eur)\s*0*[1-9]\d*(?:[.,]\d+)?"
-    r"|\b0*[1-9]\d*(?:[.,]\d+)?\s*(?:/\s*(?:kwh|min|h|hr|hora|hour)|reais|centavos)\b",
+_CURRENCY_AMOUNT_RE = re.compile(
+    r"(?:r\$|\$|€|£|brl|usd|eur)\s*(\d+(?:[.,]\d+)?)",
+    re.IGNORECASE,
+)
+_RATE_AMOUNT_RE = re.compile(
+    r"\b(\d+(?:[.,]\d+)?)\s*(?:/|\b(?:per|por)\s+)(?:kwh|min|h|hr|hora|hour)\b"
+    r"|\b(\d+(?:[.,]\d+)?)\s*(?:reais|centavos)\b",
     re.IGNORECASE,
 )
 _FREE_WORD_RE = re.compile(
     r"\b(?:free|gr[aá]tis|gratuit[oa])\b",
     re.IGNORECASE,
 )
+_NEGATED_FREE_RE = re.compile(
+    r"\b(?:not|no|n[aã]o(?:\s+[eé])?|sem)\s+(?:free|gr[aá]tis|gratuit[oa]|gratuidade)\b",
+    re.IGNORECASE,
+)
+_PAID_WORD_RE = re.compile(
+    r"\b(?:paid|pag[oa]s?|cobrad[oa]s?|cobran[cç]a|tarifa|fee)\b",
+    re.IGNORECASE,
+)
 _ZERO_PRICE_RE = re.compile(
-    r"(?:r\$|\$|€|£)?\s*0(?:[.,]0+)?(?:\s*/\s*(?:kwh|min|h))?\b",
+    r"(?:r\$|\$|€|£)?\s*0(?:[.,]0+)?(?:\s*(?:/|\b(?:per|por)\s+)(?:kwh|min|h))?\b",
     re.IGNORECASE,
 )
 _CONDITIONAL_PAID_RE = re.compile(
@@ -73,11 +85,27 @@ def classify_connector(connection_type_id: int | None, raw_title: str | None) ->
     return "other"
 
 
+def _has_positive_price(text: str) -> bool:
+    for match in _CURRENCY_AMOUNT_RE.finditer(text):
+        num = float(match.group(1).replace(",", "."))
+        if num > 0:
+            return True
+    for match in _RATE_AMOUNT_RE.finditer(text):
+        raw = match.group(1) or match.group(2)
+        if raw and float(raw.replace(",", ".")) > 0:
+            return True
+    return False
+
+
 def detect_is_free(usage_cost: str | None, usage_type: dict[str, Any] | None) -> bool:
     """Conservatively determine whether a charging station is free to use."""
     text = (usage_cost or "").strip()
     if text:
-        if _NON_ZERO_PRICE_RE.search(text):
+        if _NEGATED_FREE_RE.search(text):
+            return False
+        if _PAID_WORD_RE.search(text):
+            return False
+        if _has_positive_price(text):
             return False
         if _CONDITIONAL_PAID_RE.search(text) and re.search(r"[1-9]", text):
             return False
@@ -90,7 +118,12 @@ def detect_is_free(usage_cost: str | None, usage_type: dict[str, Any] | None) ->
     if isinstance(usage_type, dict):
         title = str(usage_type.get("Title") or "")
         is_pay_at_location = usage_type.get("IsPayAtLocation")
-        if is_pay_at_location is False and _FREE_WORD_RE.search(title):
+        if (
+            is_pay_at_location is False
+            and not _NEGATED_FREE_RE.search(title)
+            and not _PAID_WORD_RE.search(title)
+            and _FREE_WORD_RE.search(title)
+        ):
             return True
     return False
 

@@ -237,7 +237,7 @@ class EletropostosConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return EletropostosOptionsFlow(config_entry)
+        return EletropostosOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -342,9 +342,6 @@ class EletropostosConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class EletropostosOptionsFlow(OptionsFlow):
     """Handle options flow for Eletropostos Próximos."""
-
-    def __init__(self, config_entry: ConfigEntry) -> None:
-        super().__init__(config_entry)
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None

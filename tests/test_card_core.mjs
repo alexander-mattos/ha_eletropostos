@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 
 import {
   resolveLocale,
@@ -9,6 +11,8 @@ import {
   toggleFilter,
   filterAndSortStations,
   formatConnectorLabel,
+  shouldRerenderEditor,
+  resolveCardBodyState,
 } from "../custom_components/eletropostos/frontend/eletropostos-card-core.js";
 
 const SAMPLE_STATIONS = [
@@ -187,4 +191,98 @@ test("formatConnectorLabel formats category, quantity, and power", () => {
     formatConnectorLabel({ category: "other", power_kw: null, quantity: 1, raw_title: "Schuko" }, "pt-BR"),
     "1x Schuko"
   );
+});
+
+test("shouldRerenderEditor prevents unnecessary re-renders on unrelated hass updates (Important #2)", () => {
+  const prev = { locale: "pt-BR", entities: ["sensor.a", "sensor.b"] };
+  assert.equal(
+    shouldRerenderEditor(prev, { locale: "pt-BR", entities: ["sensor.a", "sensor.b"] }),
+    false
+  );
+  assert.equal(
+    shouldRerenderEditor(prev, { locale: "en", entities: ["sensor.a", "sensor.b"] }),
+    true
+  );
+  assert.equal(
+    shouldRerenderEditor(prev, { locale: "pt-BR", entities: ["sensor.a", "sensor.c"] }),
+    true
+  );
+  assert.equal(shouldRerenderEditor(null, prev), true);
+});
+
+test("resolveCardBodyState handles error without misleading empty_filtered or fallback map (Important #4)", () => {
+  assert.equal(
+    resolveCardBodyState({
+      loading: false,
+      error: "ambiguous_entry",
+      hasData: false,
+      allStationsCount: 0,
+      filteredStationsCount: 0,
+      viewMode: "list",
+    }),
+    "error"
+  );
+  assert.equal(
+    resolveCardBodyState({
+      loading: false,
+      error: "ambiguous_entry",
+      hasData: false,
+      allStationsCount: 0,
+      filteredStationsCount: 0,
+      viewMode: "map",
+    }),
+    "error"
+  );
+  assert.equal(
+    resolveCardBodyState({
+      loading: false,
+      error: null,
+      hasData: true,
+      allStationsCount: 3,
+      filteredStationsCount: 0,
+      viewMode: "list",
+    }),
+    "empty_filtered"
+  );
+  assert.equal(
+    resolveCardBodyState({
+      loading: false,
+      error: null,
+      hasData: true,
+      allStationsCount: 0,
+      filteredStationsCount: 0,
+      viewMode: "list",
+    }),
+    "empty_no_stations"
+  );
+  assert.equal(
+    resolveCardBodyState({
+      loading: false,
+      error: null,
+      hasData: true,
+      allStationsCount: 2,
+      filteredStationsCount: 2,
+      viewMode: "map",
+    }),
+    "map"
+  );
+});
+
+test("eletropostos-card.js versions relative core import and keeps map shell persistent (Important #5 & #6)", () => {
+  const cardPath = path.resolve(
+    "custom_components/eletropostos/frontend/eletropostos-card.js"
+  );
+  const manifestPath = path.resolve(
+    "custom_components/eletropostos/manifest.json"
+  );
+  const cardSrc = fs.readFileSync(cardPath, "utf8");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+
+  assert.match(
+    cardSrc,
+    new RegExp(`from\\s+["']\\./eletropostos-card-core\\.js\\?v=${manifest.version.replaceAll(".", "\\.")}["']`)
+  );
+  // Ensure persistent shell / incremental marker updates instead of recreating map on every render
+  assert.match(cardSrc, /_ensureShell/);
+  assert.match(cardSrc, /_updateMapMarkers/);
 });

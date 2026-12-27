@@ -232,3 +232,49 @@ export function formatConnectorLabel(connector, locale) {
       : "";
   return `${qty}x ${baseLabel}${powerPart}`;
 }
+
+export function shouldRerenderEditor(prevSnapshot, nextSnapshot) {
+  if (!prevSnapshot || !nextSnapshot) {
+    return true;
+  }
+  if (prevSnapshot.locale !== nextSnapshot.locale) {
+    return true;
+  }
+  const prevEnts = prevSnapshot.entities || [];
+  const nextEnts = nextSnapshot.entities || [];
+  if (prevEnts.length !== nextEnts.length) {
+    return true;
+  }
+  for (let i = 0; i < prevEnts.length; i += 1) {
+    if (prevEnts[i] !== nextEnts[i]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function resolveCardBodyState({
+  loading,
+  error,
+  hasData,
+  allStationsCount,
+  filteredStationsCount,
+  viewMode,
+}) {
+  if (loading) {
+    return "loading";
+  }
+  if (error && !hasData) {
+    return "error";
+  }
+  if (viewMode === "map") {
+    return "map";
+  }
+  if (allStationsCount === 0) {
+    return "empty_no_stations";
+  }
+  if (filteredStationsCount === 0) {
+    return "empty_filtered";
+  }
+  return "list";
+}

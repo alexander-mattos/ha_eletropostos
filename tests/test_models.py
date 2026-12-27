@@ -62,6 +62,15 @@ def test_classify_connector_categories(
         ("Free 30 min then $0.40/kWh", None, False),
         ("Grátis por 1h, depois R$ 2,50/kWh", None, False),
         ("Paid", {"IsPayAtLocation": True, "Title": "Public - Pay At Location"}, False),
+        ("Grátis estacionamento, R$ 0,89", None, False),
+        ("Free parking, $0.35 per kWh", None, False),
+        ("Free parking, R$ 0,50 per kWh", None, False),
+        ("Free 30 min, €0.45", None, False),
+        ("Estacionamento grátis, recarga paga", None, False),
+        ("Free parking, paid charging", None, False),
+        ("Not free", None, False),
+        ("Não é grátis", None, False),
+        ("Não gratuito", None, False),
     ],
 )
 def test_detect_is_free_conservative(

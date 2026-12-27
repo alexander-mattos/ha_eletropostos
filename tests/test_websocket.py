@@ -123,3 +123,24 @@ async def test_ws_get_stations_unknown_entry_returns_not_found() -> None:
     )
     assert conn.results == []
     assert conn.errors[0][1] == "not_found"
+
+
+async def test_ws_get_stations_invalid_explicit_entity_id_returns_not_found() -> None:
+    """Important #7: explicit invalid entity_id must return not_found, not fall through."""
+    hass = HomeAssistant()
+    _setup_entry(hass, "entry_1", "Carro 1")
+    hass.states.async_set("sensor.unrelated", "10", {})
+
+    conn1 = ActiveConnection()
+    await websocket_get_stations(
+        hass, conn1, {"id": 12, "type": WS_GET_STATIONS, "entity_id": "sensor.nonexistent"}
+    )
+    assert conn1.results == []
+    assert conn1.errors[0][1] == "not_found"
+
+    conn2 = ActiveConnection()
+    await websocket_get_stations(
+        hass, conn2, {"id": 13, "type": WS_GET_STATIONS, "entity_id": "sensor.unrelated"}
+    )
+    assert conn2.results == []
+    assert conn2.errors[0][1] == "not_found"
