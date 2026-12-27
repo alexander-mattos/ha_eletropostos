@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.superpowers/
+*.egg-info/
+.DS_Store
+Thumbs.db
