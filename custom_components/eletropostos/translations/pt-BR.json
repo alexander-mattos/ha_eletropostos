@@ -1,0 +1,100 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Conectar ao Open Charge Map",
+        "description": "Informe sua chave gratuita da API do Open Charge Map (gerada em openchargemap.org).",
+        "data": {
+          "api_key": "Chave da API Open Charge Map",
+          "name": "Nome"
+        }
+      },
+      "location": {
+        "title": "Localização e Busca",
+        "description": "Escolha como os eletropostos próximos serão buscados.",
+        "data": {
+          "location_mode": "Fonte de localização",
+          "tracker_entity": "Entidade rastreada (device_tracker ou person)",
+          "latitude": "Latitude manual",
+          "longitude": "Longitude manual",
+          "radius_km": "Raio de busca (km)",
+          "max_results": "Máximo de eletropostos",
+          "min_distance_m": "Deslocamento mínimo para atualizar (m)",
+          "scan_interval_min": "Intervalo periódico de atualização (minutos)",
+          "enable_geo_location": "Exibir eletropostos no Mapa nativo do Home Assistant (geo_location)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reautenticar Open Charge Map",
+        "description": "Sua chave da API do Open Charge Map foi rejeitada. Informe uma chave válida.",
+        "data": {
+          "api_key": "Chave da API Open Charge Map"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Chave da API do Open Charge Map inválida.",
+      "cannot_connect": "Não foi possível conectar à API do Open Charge Map.",
+      "tracker_required": "Selecione uma entidade device_tracker ou person.",
+      "invalid_coordinates": "Informe latitude (-90 a 90) e longitude (-180 a 180) válidas.",
+      "unknown": "Erro inesperado."
+    },
+    "abort": {
+      "reauth_successful": "Chave da API atualizada com sucesso."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opções de Eletropostos",
+        "description": "Ajuste chave da API, rastreamento de localização e parâmetros de busca.",
+        "data": {
+          "api_key": "Chave da API Open Charge Map",
+          "location_mode": "Fonte de localização",
+          "tracker_entity": "Entidade rastreada (device_tracker ou person)",
+          "latitude": "Latitude manual",
+          "longitude": "Longitude manual",
+          "radius_km": "Raio de busca (km)",
+          "max_results": "Máximo de eletropostos",
+          "min_distance_m": "Deslocamento mínimo para atualizar (m)",
+          "scan_interval_min": "Intervalo periódico de atualização (minutos)",
+          "enable_geo_location": "Exibir eletropostos no Mapa nativo do Home Assistant (geo_location)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Chave da API do Open Charge Map inválida.",
+      "cannot_connect": "Não foi possível conectar à API do Open Charge Map.",
+      "tracker_required": "Selecione uma entidade device_tracker ou person.",
+      "invalid_coordinates": "Informe latitude (-90 a 90) e longitude (-180 a 180) válidas.",
+      "unknown": "Erro inesperado."
+    }
+  },
+  "selector": {
+    "location_mode": {
+      "options": {
+        "entity": "Acompanhar device_tracker / person (com fallback para Casa)",
+        "home": "Localização fixa da Casa (zone.home)",
+        "manual": "Coordenadas fixas manuais"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "nearby": {
+        "name": "Eletropostos próximos"
+      },
+      "nearest": {
+        "name": "Eletroposto mais próximo"
+      },
+      "nearest_fast": {
+        "name": "Eletroposto rápido mais próximo"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Atualizar eletropostos"
+      }
+    }
+  }
+}

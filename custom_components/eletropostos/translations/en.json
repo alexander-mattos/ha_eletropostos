@@ -1,0 +1,100 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Open Charge Map",
+        "description": "Enter your free Open Charge Map API key (created at openchargemap.org).",
+        "data": {
+          "api_key": "Open Charge Map API Key",
+          "name": "Name"
+        }
+      },
+      "location": {
+        "title": "Location & Search Settings",
+        "description": "Choose how nearby EV charging stations should be tracked.",
+        "data": {
+          "location_mode": "Location source",
+          "tracker_entity": "Tracked entity (device_tracker or person)",
+          "latitude": "Manual latitude",
+          "longitude": "Manual longitude",
+          "radius_km": "Search radius (km)",
+          "max_results": "Maximum stations",
+          "min_distance_m": "Minimum movement before refresh (m)",
+          "scan_interval_min": "Periodic refresh interval (minutes)",
+          "enable_geo_location": "Publish stations to Home Assistant Map (geo_location)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Open Charge Map",
+        "description": "Your Open Charge Map API key was rejected. Please enter a valid key.",
+        "data": {
+          "api_key": "Open Charge Map API Key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid Open Charge Map API key.",
+      "cannot_connect": "Could not connect to Open Charge Map API.",
+      "tracker_required": "Select a device_tracker or person entity.",
+      "invalid_coordinates": "Enter valid latitude (-90 to 90) and longitude (-180 to 180).",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "reauth_successful": "API key updated successfully."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Eletropostos Options",
+        "description": "Update API key, location tracking, and search parameters.",
+        "data": {
+          "api_key": "Open Charge Map API Key",
+          "location_mode": "Location source",
+          "tracker_entity": "Tracked entity (device_tracker or person)",
+          "latitude": "Manual latitude",
+          "longitude": "Manual longitude",
+          "radius_km": "Search radius (km)",
+          "max_results": "Maximum stations",
+          "min_distance_m": "Minimum movement before refresh (m)",
+          "scan_interval_min": "Periodic refresh interval (minutes)",
+          "enable_geo_location": "Publish stations to Home Assistant Map (geo_location)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid Open Charge Map API key.",
+      "cannot_connect": "Could not connect to Open Charge Map API.",
+      "tracker_required": "Select a device_tracker or person entity.",
+      "invalid_coordinates": "Enter valid latitude (-90 to 90) and longitude (-180 to 180).",
+      "unknown": "Unexpected error."
+    }
+  },
+  "selector": {
+    "location_mode": {
+      "options": {
+        "entity": "Track device_tracker / person (with Home fallback)",
+        "home": "Fixed Home location (zone.home)",
+        "manual": "Fixed manual coordinates"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "nearby": {
+        "name": "Nearby stations"
+      },
+      "nearest": {
+        "name": "Nearest station"
+      },
+      "nearest_fast": {
+        "name": "Nearest fast DC station"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Refresh stations"
+      }
+    }
+  }
+}

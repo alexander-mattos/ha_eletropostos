@@ -415,8 +415,9 @@ def _install_homeassistant_stubs() -> None:
     ha_sel = _make_mod("homeassistant.helpers.selector")
 
     class _BaseSelector:
-        def __init__(self, config: Any = None) -> None:
-            self.config = config
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            self.args = args
+            self.kwargs = kwargs
 
     for cls_name in (
         "EntitySelector",
