@@ -285,4 +285,9 @@ test("eletropostos-card.js versions relative core import and keeps map shell per
   // Ensure persistent shell / incremental marker updates instead of recreating map on every render
   assert.match(cardSrc, /_ensureShell/);
   assert.match(cardSrc, /_updateMapMarkers/);
+  // Ensure OSM tiles comply with Tile Usage Policy (HA map_tiles proxy + referrerPolicy fallback)
+  assert.match(cardSrc, /map_tiles\/access_token/);
+  assert.match(cardSrc, /\/api\/map_tiles\/raster\/\{z\}\/\{x\}\/\{y\}\.png\?token=\{token\}/);
+  assert.match(cardSrc, /referrerPolicy:\s*"origin"/);
+  assert.doesNotMatch(cardSrc, /\{s\}\.tile\.openstreetmap\.org/);
 });

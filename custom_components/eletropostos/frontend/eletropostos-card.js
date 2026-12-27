@@ -9,9 +9,9 @@ import {
   shouldRerenderEditor,
   t,
   toggleFilter,
-} from "./eletropostos-card-core.js?v=1.0.1";
+} from "./eletropostos-card-core.js?v=1.0.2";
 
-const CARD_VERSION = "1.0.1";
+const CARD_VERSION = "1.0.2";
 const LEAFLET_JS_URL = `/eletropostos_assets/vendor/leaflet.js?v=${CARD_VERSION}`;
 const LEAFLET_CSS_URL = `/eletropostos_assets/vendor/leaflet.css?v=${CARD_VERSION}`;
 
@@ -545,6 +545,51 @@ class EletropostosCard extends HTMLElement {
     this._shellBuilt = true;
   }
 
+  async _fetchMapTilesToken() {
+    if (!this._hass || typeof this._hass.callWS !== "function") {
+      return null;
+    }
+    try {
+      const res = await this._hass.callWS({ type: "map_tiles/access_token" });
+      return typeof res?.token === "string" && res.token ? res.token : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  async _createTileLayer(L) {
+    const attribution =
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+    const token = await this._fetchMapTilesToken();
+    if (token) {
+      const layer = L.tileLayer("/api/map_tiles/raster/{z}/{x}/{y}.png?token={token}", {
+        maxZoom: 20,
+        maxNativeZoom: 19,
+        token,
+        attribution,
+      });
+      let lastRecovery = 0;
+      layer.on("tileerror", async () => {
+        const now = Date.now();
+        if (now - lastRecovery < 30000) {
+          return;
+        }
+        lastRecovery = now;
+        const freshToken = await this._fetchMapTilesToken();
+        if (freshToken && freshToken !== layer.options.token) {
+          layer.options.token = freshToken;
+          layer.redraw();
+        }
+      });
+      return layer;
+    }
+    return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      referrerPolicy: "origin",
+      attribution,
+    });
+  }
+
   async _syncMap(filteredStations) {
     const mapContainer = this.shadowRoot.getElementById("ep-map");
     if (!mapContainer) {
@@ -565,14 +610,16 @@ class EletropostosCard extends HTMLElement {
         const refLat = typeof meta.reference_lat === "number" ? meta.reference_lat : -23.5505;
         const refLon = typeof meta.reference_lon === "number" ? meta.reference_lon : -46.6333;
 
+        const tileLayer = await this._createTileLayer(L);
+        if (this._viewMode !== "map" || !this.isConnected) {
+          return;
+        }
+
         this._map = L.map(mapContainer, { zoomControl: true, scrollWheelZoom: true }).setView(
           [refLat, refLon],
           13
         );
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: "&copy; OpenStreetMap",
-        }).addTo(this._map);
+        tileLayer.addTo(this._map);
         this._mapLayerGroup = L.layerGroup().addTo(this._map);
       } catch (_err) {
         mapContainer.innerHTML = `<div class="ep-empty">${escapeHtml(
