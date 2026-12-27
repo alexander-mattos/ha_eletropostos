@@ -1,12 +1,12 @@
 {
   "domain": "eletropostos",
   "name": "Eletropostos Próximos",
-  "codeowners": ["@matto"],
+  "codeowners": ["@alexander-mattos"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],
-  "documentation": "https://github.com/matto/ha_eletropostos",
+  "documentation": "https://github.com/alexander-mattos/ha_eletropostos",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/matto/ha_eletropostos/issues",
+  "issue_tracker": "https://github.com/alexander-mattos/ha_eletropostos/issues",
   "requirements": [],
   "version": "1.0.0"
 }
